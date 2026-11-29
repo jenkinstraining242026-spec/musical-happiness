@@ -7,7 +7,7 @@ FORMATIONS = [
 ]
 
 SEUIL_GROUPE = 3      # remise à partir de 3 participants
-REMISE_GROUPE = 10    # pourcentage de remise de groupe
+REMISE_GROUPE = 15    # pourcentage de remise de groupe
 
 
 def trouver(code, formations=FORMATIONS):
