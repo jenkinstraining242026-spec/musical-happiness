@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  qualite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Installer les dépendances
+        run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: Analyse statique (flake8)
+        run: flake8
+      - name: Tests automatisés (pytest)
+        run: pytest -v
+
+  livrable:
+    needs: qualite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Construire le livrable standard
+        run: bash livrable.sh
+      - name: Publier le livrable dans les artefacts du pipeline
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ env.NOM_LIVRABLE }}
+          path: dist/
+          retention-days: 30
