@@ -1,0 +1,55 @@
+---
+- name: Amorcer Python sur les serveurs (Ansible en a besoin sur la cible)
+  hosts: web
+  gather_facts: false
+  tasks:
+    - name: Installer python3 s'il est absent
+      ansible.builtin.raw: test -e /usr/bin/python3 || (apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y python3)
+      register: amorce
+      changed_when: "'Setting up python3' in amorce.stdout"
+
+- name: Provisionner les serveurs web du catalogue
+  hosts: web
+  tasks:
+    - name: Installer les paquets du socle
+      ansible.builtin.apt:
+        name: "{{ paquets_socle }}"
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Créer l'utilisateur applicatif
+      ansible.builtin.user:
+        name: "{{ app_utilisateur }}"
+        shell: /bin/bash
+        create_home: true
+
+    - name: Créer l'arborescence de l'application
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: "{{ app_utilisateur }}"
+        mode: "0755"
+      loop:
+        - "{{ app_repertoire }}"
+        - "{{ app_repertoire }}/journaux"
+
+    - name: Déposer la configuration de l'application
+      ansible.builtin.template:
+        src: templates/catalogue.env.j2
+        dest: "{{ app_repertoire }}/catalogue.env"
+        owner: "{{ app_utilisateur }}"
+        mode: "0640"
+      notify: Signaler le changement de configuration
+
+    - name: Régler le fuseau horaire
+      ansible.builtin.file:
+        src: "/usr/share/zoneinfo/{{ fuseau }}"
+        dest: /etc/localtime
+        state: link
+        force: true
+
+  handlers:
+    - name: Signaler le changement de configuration
+      ansible.builtin.debug:
+        msg: "Configuration modifiée sur {{ inventory_hostname }} : redémarrer l'application."

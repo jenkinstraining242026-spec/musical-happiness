@@ -1,0 +1,9 @@
+environnement: recette
+app_utilisateur: appli
+app_repertoire: /opt/catalogue
+app_port: 5000
+fuseau: Europe/Paris
+paquets_socle:
+  - ca-certificates
+  - curl
+  - tzdata

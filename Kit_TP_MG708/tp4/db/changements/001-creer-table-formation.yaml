@@ -1,0 +1,24 @@
+databaseChangeLog:
+  - changeSet:
+      id: 001-creer-table-formation
+      author: equipe-catalogue
+      comment: Table des formations du catalogue (version 1.0.0)
+      changes:
+        - createTable:
+            tableName: formation
+            columns:
+              - column:
+                  name: code
+                  type: varchar(10)
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: titre
+                  type: varchar(200)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: prix
+                  type: numeric(10,2)
+                  constraints:
+                    nullable: false

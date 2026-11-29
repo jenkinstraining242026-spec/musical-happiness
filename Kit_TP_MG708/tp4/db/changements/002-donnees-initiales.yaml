@@ -1,0 +1,28 @@
+databaseChangeLog:
+  - changeSet:
+      id: 002-donnees-initiales
+      author: equipe-catalogue
+      comment: Formations de départ (version 1.0.0)
+      changes:
+        - insert:
+            tableName: formation
+            columns:
+              - {column: {name: code, value: MG708}}
+              - {column: {name: titre, value: "DevOps : démarche et outils"}}
+              - {column: {name: prix, valueNumeric: 1890}}
+        - insert:
+            tableName: formation
+            columns:
+              - {column: {name: code, value: DOC01}}
+              - {column: {name: titre, value: "Docker : les fondamentaux"}}
+              - {column: {name: prix, valueNumeric: 1490}}
+        - insert:
+            tableName: formation
+            columns:
+              - {column: {name: code, value: ANS01}}
+              - {column: {name: titre, value: "Ansible : automatiser l'exploitation"}}
+              - {column: {name: prix, valueNumeric: 1690}}
+      rollback:
+        - delete:
+            tableName: formation
+            where: code IN ('MG708', 'DOC01', 'ANS01')

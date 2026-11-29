@@ -1,0 +1,124 @@
+---
+# Déploiement complet de l'application Catalogue sur l'hôte Docker local (TP 4)
+# Usage : ansible-playbook deploy.yml                  (version lue dans le fichier VERSION)
+#         ansible-playbook deploy.yml -e version=1.0.0 -e migrer=false   (retour arrière de l'application)
+- name: Déployer l'application Catalogue et sa base de données
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    version: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/VERSION') }}"
+    migrer: true
+    reseau: catalogue_reseau
+    db_conteneur: catalogue-db
+    db_url: "postgresql://catalogue:catalogue@{{ db_conteneur }}:5432/catalogue"
+    liquibase_image: liquibase/liquibase:4.33.0
+    liquibase_options: --defaults-file=/liquibase/changelog/liquibase.properties
+
+  tasks:
+    - name: Créer le réseau de l'application
+      community.docker.docker_network:
+        name: "{{ reseau }}"
+
+    - name: Démarrer la base de données
+      community.docker.docker_container:
+        name: "{{ db_conteneur }}"
+        image: postgres:16-alpine
+        networks:
+          - name: "{{ reseau }}"
+        env:
+          POSTGRES_DB: catalogue
+          POSTGRES_USER: catalogue
+          POSTGRES_PASSWORD: catalogue   # TP uniquement : utiliser un coffre (Ansible Vault) en vrai
+        volumes:
+          - catalogue_donnees:/var/lib/postgresql/data
+        restart_policy: unless-stopped
+
+    - name: Attendre que la base accepte les connexions
+      community.docker.docker_container_exec:
+        container: "{{ db_conteneur }}"
+        command: pg_isready -h 127.0.0.1 -U catalogue -d catalogue
+      register: pret
+      until: pret.rc | default(1) == 0
+      retries: 20
+      delay: 2
+      changed_when: false
+
+    - name: Migrer le schéma de la base (Liquibase update)
+      community.docker.docker_container:
+        name: catalogue-liquibase
+        image: "{{ liquibase_image }}"
+        command: "{{ liquibase_options }} update"
+        networks:
+          - name: "{{ reseau }}"
+        volumes:
+          - "{{ playbook_dir }}/db:/liquibase/changelog:ro"
+        detach: false
+        cleanup: true
+      register: migration
+      changed_when: migration.container.Output is search('Run:\s+[1-9]')
+      when: migrer | bool
+      notify: Poser le tag de version sur la base
+
+    - name: Construire l'image de l'application (si elle n'existe pas déjà)
+      community.docker.docker_image:
+        name: catalogue
+        tag: "{{ version }}"
+        source: build
+        build:
+          path: "{{ playbook_dir }}"
+          args:
+            VERSION: "{{ version }}"
+
+    - name: Déployer le conteneur de l'application
+      community.docker.docker_container:
+        name: catalogue-web
+        image: "catalogue:{{ version }}"
+        networks:
+          - name: "{{ reseau }}"
+        published_ports:
+          - "5000:5000"
+        env:
+          APP_VERSION: "{{ version }}"
+          DATABASE_URL: "{{ db_url }}"
+        restart_policy: unless-stopped
+
+    - name: Vérifier que l'application répond (test de fumée)
+      ansible.builtin.uri:
+        url: http://localhost:5000/health
+      register: sante
+      until: sante.status == 200
+      retries: 15
+      delay: 2
+
+    - name: Vérifier la version réellement déployée
+      ansible.builtin.uri:
+        url: http://localhost:5000/
+      register: accueil
+      failed_when: accueil.json.version != version
+
+    - name: Lire le catalogue servi par l'application
+      ansible.builtin.uri:
+        url: http://localhost:5000/formations
+      register: catalogue
+
+    - name: Afficher le résultat du déploiement
+      ansible.builtin.debug:
+        msg:
+          - "Version déployée : {{ accueil.json.version }}"
+          - "Colonnes servies : {{ catalogue.json[0].keys() | list }}"
+
+  handlers:
+    # Exécuté à la fin, seulement si des changements de schéma ont été appliqués
+    # et si tout le déploiement a réussi.
+    - name: Poser le tag de version sur la base
+      community.docker.docker_container:
+        name: catalogue-liquibase
+        image: "{{ liquibase_image }}"
+        command: "{{ liquibase_options }} tag --tag={{ version }}"
+        networks:
+          - name: "{{ reseau }}"
+        volumes:
+          - "{{ playbook_dir }}/db:/liquibase/changelog:ro"
+        detach: false
+        cleanup: true

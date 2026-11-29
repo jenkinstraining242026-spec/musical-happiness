@@ -1,0 +1,12 @@
+# Deux « serveurs » de recette simulés par des conteneurs Ubuntu (TP 3)
+services:
+  srv1:
+    image: ubuntu:24.04
+    container_name: srv1
+    hostname: srv1
+    command: sleep infinity
+  srv2:
+    image: ubuntu:24.04
+    container_name: srv2
+    hostname: srv2
+    command: sleep infinity
