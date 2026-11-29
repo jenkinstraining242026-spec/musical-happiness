@@ -1,7 +1,0 @@
-.git
-.github
-__pycache__
-.pytest_cache
-dist
-*.log
-test_*.py
